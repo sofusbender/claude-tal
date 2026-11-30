@@ -118,21 +118,21 @@ legend{padding:0 6px;color:var(--fg);font-weight:600}
   </fieldset>
 
   <fieldset>
-    <legend>2. OpenAI (eyrun og röddin)</legend>
-    <label for="kOpenai">OpenAI API lykill</label>
-    <input id="kOpenai" type="password" placeholder="sk-..." autocomplete="off">
-    <p class="help">Búðu til á <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a> › API keys. Notað til að skilja íslenskt tal og, ef ekki er sett upp Microsoft rödd hér fyrir neðan, til að lesa svörin.</p>
-  </fieldset>
-
-  <fieldset>
-    <legend>3. Betri íslensk rödd (valfrjálst)</legend>
+    <legend>2. Íslenskt tal og rödd: Microsoft (mælt með)</legend>
     <label for="kAzure">Microsoft Azure Speech lykill</label>
-    <input id="kAzure" type="password" placeholder="Má vera tómt" autocomplete="off">
+    <input id="kAzure" type="password" placeholder="Lykill (Key 1)" autocomplete="off">
     <label for="azRegion">Svæði (region)</label>
     <input id="azRegion" type="text" placeholder="t.d. northeurope" autocomplete="off">
     <label for="azVoice">Rödd</label>
     <select id="azVoice"><option value="is-IS-GunnarNeural">Gunnar (karl)</option><option value="is-IS-GudrunNeural">Guðrún (kona)</option></select>
-    <p class="help">Án þessa notar appið rödd frá OpenAI, sem talar íslensku með smá hreim.</p>
+    <p class="help">Skilur íslenskt tal og les svörin með íslenskri rödd. Frítt upp að um 5 klst. af tali á mánuði (Free F0). Búðu til á <a href="https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices" target="_blank" rel="noopener">portal.azure.com</a>.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. OpenAI (valfrjálst)</legend>
+    <label for="kOpenai">OpenAI API lykill</label>
+    <input id="kOpenai" type="password" placeholder="Má vera tómt" autocomplete="off">
+    <p class="help">Aðeins notað ef Microsoft er ekki sett upp. Ef hvorugt er sett upp reynir appið innbyggt tal símans, sem skilur ekki alltaf íslensku.</p>
   </fieldset>
 
   <fieldset>
@@ -196,12 +196,12 @@ function render(){
   $("title").textContent = c && c.view.length ? c.title : "Claude tal";
   if (!c || !c.view.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = needKeys() ? "Byrjaðu á að setja inn API lyklana í ⚙︎ Stillingum." : "Haltu inni hnappnum, talaðu íslensku og slepptu. Claude svarar upphátt.";
+    e.textContent = needKeys() ? "Byrjaðu á að setja inn Anthropic lykilinn í ⚙︎ Stillingum." : "Haltu inni hnappnum, talaðu íslensku og slepptu. Claude svarar upphátt.";
     log.appendChild(e);
   } else for (const m of c.view) bubble(m.r === "u" ? "me" : (m.r === "e" ? "err" : "ai"), m.t);
   $("typeRow").hidden = !cfg.showType;
 }
-function needKeys(){ return !cfg.anthropic || !cfg.openai; }
+function needKeys(){ return !cfg.anthropic; }
 
 // ---------- audio unlock (iOS needs a user gesture once) ----------
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
@@ -212,46 +212,97 @@ function unlockAudio(){
 }
 
 // ---------- recording ----------
-let stream = null, rec = null, chunks = [], recStart = 0, toggleMode = false, state = "idle"; // idle|rec|busy|speak
+// Records raw sound with Web Audio and makes a 16 kHz WAV file (Microsoft and OpenAI both accept it).
+let stream = null, actx = null, srcNode = null, proc = null, pcm = [], inRate = 48000;
+let recStart = 0, toggleMode = false, state = "idle"; // idle|rec|busy|speak
+let liveRec = null, liveText = "", livePartial = "";  // the phone's own speech recognition
+function sttMode(){ return (cfg.azure && cfg.region) ? "azure" : cfg.openai ? "openai" : "builtin"; }
 async function getStream(){
   if (stream && stream.getTracks().some(t => t.readyState === "live")) return stream;
   stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   return stream;
-}
-function pickMime(){
-  for (const m of ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/aac"]) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
-  return "";
 }
 function setState(s){
   state = s;
   talk.className = s === "rec" ? "rec" : s === "busy" ? "busy" : s === "speak" ? "speak" : "";
   setStatus({ idle: "Haltu inni og talaðu", rec: toggleMode ? "Hlusta… ýttu aftur til að senda" : "Hlusta… slepptu til að senda", busy: "Hugsa…", speak: "Tala… ýttu til að grípa fram í" }[s]);
 }
+const MIC_ERR = "Fékk ekki aðgang að hljóðnemanum. Leyfðu hljóðnema fyrir þessa síðu (Stillingar › Safari › Microphone) og reyndu aftur.";
 async function startRec(){
   if (needKeys()) { openSheet("settingsSheet"); return; }
   stopSpeaking();
   abortCtl?.abort();
+  if (sttMode() === "builtin") return startBuiltin();   // must start inside the tap, before any await
   try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
     const st = await getStream();
-    const mime = pickMime();
-    rec = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
-    chunks = [];
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.start();
+    inRate = actx.sampleRate; pcm = [];
+    srcNode = actx.createMediaStreamSource(st);
+    proc = actx.createScriptProcessor(4096, 1, 1);
+    proc.onaudioprocess = e => { if (state === "rec") pcm.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    srcNode.connect(proc); proc.connect(actx.destination);
     recStart = Date.now();
     setState("rec");
     if (navigator.vibrate) navigator.vibrate(20);
   } catch (e) {
-    setState("idle");
-    bubble("err", "Fékk ekki aðgang að hljóðnemanum. Leyfðu hljóðnema fyrir þessa síðu í stillingum símans (Safari › Microphone) og reyndu aftur.");
+    setState("idle"); bubble("err", MIC_ERR);
   }
 }
 function stopRec(){
-  return new Promise(res => {
-    if (!rec || rec.state === "inactive") return res(null);
-    rec.onstop = () => res(new Blob(chunks, { type: rec.mimeType || "audio/mp4" }));
-    rec.stop();
-  });
+  if (!proc) return null;
+  try { srcNode.disconnect(); proc.disconnect(); } catch {}
+  proc = null;
+  return encodeWav(pcm, inRate);
+}
+function encodeWav(chunks, rate){
+  const target = 16000; let len = 0;
+  for (const c of chunks) len += c.length;
+  if (!len) return null;
+  const all = new Float32Array(len); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / target, outLen = Math.floor(len / ratio), out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio)) || a + 1;
+    let sum = 0; for (let j = a; j < b; j++) sum += all[j];
+    const v = Math.max(-1, Math.min(1, sum / Math.max(1, b - a)));
+    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const h = new DataView(new ArrayBuffer(44));
+  const str = (p, s) => { for (let i = 0; i < s.length; i++) h.setUint8(p + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); h.setUint32(4, 36 + out.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, target, true); h.setUint32(28, target * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true);
+  str(36, "data"); h.setUint32(40, out.length * 2, true);
+  return new Blob([h.buffer, out.buffer], { type: "audio/wav" });
+}
+
+// the phone's built-in recognition (free, but not every phone understands Icelandic)
+function startBuiltin(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showError("Síminn býður ekki upp á innbyggða talgreiningu hér. Settu inn Microsoft lykil í ⚙︎ (frítt að ákveðnu marki)."); return; }
+  liveText = ""; livePartial = "";
+  const r = new SR();
+  r.lang = "is-IS"; r.continuous = true; r.interimResults = true;
+  r.onresult = e => {
+    livePartial = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const x = e.results[i];
+      if (x.isFinal) liveText += " " + x[0].transcript; else livePartial += x[0].transcript;
+    }
+    const t = (liveText + " " + livePartial).trim(); if (t) setStatus("„" + t.slice(-60) + "“");
+  };
+  r.onerror = e => {
+    if (liveRec !== r) return;
+    liveRec = null;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") showError("Síminn leyfði ekki innbyggða talgreiningu. Settu inn Microsoft lykil í ⚙︎, eða leyfðu Siri og einræði (Dictation) í stillingum símans.");
+    else if (e.error === "language-not-supported") showError("Innbyggð talgreining símans skilur ekki íslensku. Settu inn Microsoft lykil í ⚙︎.");
+    else if (e.error !== "aborted" && e.error !== "no-speech") showError("Talgreining símans mistókst (" + e.error + ").");
+    else setState("idle");
+  };
+  r.onend = () => { if (liveRec === r && state === "rec") finish(); };
+  try { r.start(); liveRec = r; recStart = Date.now(); setState("rec"); }
+  catch { showError(MIC_ERR); }
 }
 
 // press-and-hold, or quick tap to toggle
@@ -276,8 +327,17 @@ talk.addEventListener("contextmenu", e => e.preventDefault());
 
 async function finish(){
   const dur = Date.now() - recStart;
-  const blob = await stopRec();
-  if (!blob || dur < 500 || blob.size < 1500) { setState("idle"); setStatus("Of stutt. Haltu inni meðan þú talar."); return; }
+  if (liveRec) {
+    const r = liveRec; liveRec = null; r.onend = null;
+    setState("busy"); setStatus("Hlusta…");
+    try { r.stop(); } catch {}
+    await new Promise(res => setTimeout(res, 600));
+    const t = (liveText + " " + livePartial).trim();
+    if (!t) { setState("idle"); setStatus("Heyrði ekkert. Reyndu aftur."); return; }
+    return send(t);
+  }
+  const blob = stopRec();
+  if (!blob || dur < 500) { setState("idle"); setStatus("Of stutt. Haltu inni meðan þú talar."); return; }
   setState("busy"); setStatus("Hlusta á upptökuna…");
   let text = "";
   try { text = await transcribe(blob); }
@@ -286,17 +346,27 @@ async function finish(){
   send(text.trim());
 }
 
-// ---------- speech to text (OpenAI) ----------
+// ---------- speech to text ----------
 async function transcribe(blob){
-  const ext = (blob.type.includes("webm") ? "webm" : blob.type.includes("aac") ? "aac" : "mp4");
+  if (sttMode() === "azure") return azureSTT(blob);
   const fd = new FormData();
-  fd.append("file", blob, "tal." + ext);
+  fd.append("file", blob, "tal.wav");
   fd.append("model", "gpt-4o-transcribe");
   fd.append("language", "is");
   fd.append("prompt", "Samtal á íslensku um hugmyndir.");
   const r = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + cfg.openai }, body: fd });
   if (!r.ok) throw new Error(await errText(r));
   return (await r.json()).text || "";
+}
+async function azureSTT(blob){
+  const r = await fetch(`https://${encodeURIComponent(cfg.region.trim())}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=is-IS&format=simple`, {
+    method: "POST",
+    headers: { "Ocp-Apim-Subscription-Key": cfg.azure, "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000", Accept: "application/json" },
+    body: blob
+  });
+  if (!r.ok) throw new Error(r.status === 401 ? "Microsoft lykillinn eða svæðið virðist rangt (401)." : "Microsoft " + r.status);
+  const j = await r.json();
+  return j.RecognitionStatus === "Success" ? (j.DisplayText || "") : "";
 }
 
 // ---------- Claude ----------
@@ -350,7 +420,7 @@ async function send(text){
 
 // ---------- text to speech ----------
 let speakToken = 0;
-function stopSpeaking(){ speakToken++; try { player.pause(); } catch {} if (state === "speak") setState("idle"); }
+function stopSpeaking(){ speakToken++; try { player.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} if (state === "speak") setState("idle"); }
 function forSpeech(s){ return s.replace(/[*_#`>|]/g, "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim(); }
 async function speak(text, el){
   const my = ++speakToken;
@@ -361,12 +431,12 @@ async function speak(text, el){
     if (cfg.azure && cfg.region) {
       try { blob = await azureTTS(t); } catch (e) { console.warn("Azure", e); }
     }
-    if (!blob) blob = await openaiTTS(t);
+    if (!blob && cfg.openai) blob = await openaiTTS(t);
   } catch (e) { setState("idle"); showError("Röddin virkaði ekki: " + e.message); return; }
   if (my !== speakToken) return;
+  if (!blob) return builtinSpeak(t, el, my);
   const url = URL.createObjectURL(blob);
   player.src = url;
-  player.playbackRate = cfg.azure ? 1 : 1; // speed handled server side
   setState("speak"); el?.classList.add("speaking");
   await new Promise(res => {
     player.onended = player.onerror = player.onpause = () => res();
@@ -375,6 +445,24 @@ async function speak(text, el){
   el?.classList.remove("speaking");
   URL.revokeObjectURL(url);
   if (my === speakToken && state === "speak") setState("idle");
+}
+// the phone's own voice (free; needs an Icelandic voice installed on the phone)
+let warnedVoice = false;
+function builtinSpeak(t, el, my){
+  return new Promise(res => {
+    const done = () => { el?.classList.remove("speaking"); if (my === speakToken && state === "speak") setState("idle"); res(); };
+    if (!("speechSynthesis" in window)) { setState("idle"); return res(); }
+    const v = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("is"));
+    if (!v) {
+      if (!warnedVoice) { warnedVoice = true; bubble("err", "Síminn hefur enga íslenska rödd, svo ég sýni svarið bara sem texta. Settu inn Microsoft lykil í ⚙︎ til að fá íslenska rödd (Gunnar eða Guðrún)."); }
+      setState("idle"); return res();
+    }
+    const u = new SpeechSynthesisUtterance(t);
+    u.voice = v; u.lang = v.lang; u.rate = Number(cfg.speed) || 1;
+    u.onend = u.onerror = done;
+    setState("speak"); el?.classList.add("speaking");
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
 }
 async function openaiTTS(t){
   const r = await fetch("https://api.openai.com/v1/audio/speech", {

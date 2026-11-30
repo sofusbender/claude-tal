@@ -1,11 +1,13 @@
 # Claude tal: uppsetning
 
-## 1. Lyklar (gert einu sinni, í tölvu er þægilegast)
-1. **Anthropic (Claude):** console.anthropic.com → skráðu þig inn → Billing: settu inn t.d. $5 → Settings › API Keys → Create Key → afritaðu (byrjar á `sk-ant-`).
-2. **OpenAI (eyru og rödd):** platform.openai.com → skráðu þig inn → Billing: settu inn t.d. $5 → API keys → Create new secret key → afritaðu (byrjar á `sk-`).
-3. (Valfrjálst, betri íslensk rödd) **Microsoft Azure Speech:** portal.azure.com → Create resource → „Speech“ → veldu Free tier (F0) og svæði t.d. North Europe → Keys and Endpoint → afritaðu Key 1 og svæðið (t.d. `northeurope`).
+## 1. Lyklar (gert einu sinni)
+1. **Anthropic (Claude, nauðsynlegt):** console.anthropic.com → Billing: settu inn t.d. $5 → Settings › API Keys → Create Key → afritaðu (byrjar á `sk-ant-`).
+2. **Microsoft Azure Speech (íslenskt tal og rödd, mælt með, frítt að ákveðnu marki):** portal.azure.com → stofnaðu aðgang (biður um kort en Free tier kostar ekkert) → Create resource → „Speech“ → Pricing tier **Free F0**, Region t.d. **North Europe** → Create → opnaðu resource-ið → **Keys and Endpoint** → afritaðu **Key 1** og **Location/Region** (t.d. `northeurope`).
+3. **OpenAI (valfrjálst):** aðeins ef þú vilt ekki Microsoft. platform.openai.com › API keys.
 
-Ráð: settu mánaðarlegt hámark (spend limit) á báðum stöðum. Venjulegt spjall kostar örfáar krónur.
+Án Microsoft og OpenAI reynir appið innbyggt tal símans, en það skilur ekki alltaf íslensku og síminn hefur ekki alltaf íslenska rödd.
+
+Ráð: settu mánaðarlegt hámark (spend limit) hjá Anthropic.
 
 ## 2. Setja appið á netið
 Appið er bara þessi mappa (index.html, manifest.json og myndir). Það þarf að vera á https slóð svo síminn leyfi hljóðnemann.
@@ -20,7 +22,7 @@ Appið er bara þessi mappa (index.html, manifest.json og myndir). Það þarf a
 ## 3. Í símanum
 1. Opnaðu slóðina í **Safari** (iPhone) eða **Chrome** (Android).
 2. Deila-hnappurinn → **Add to Home Screen** („Bæta á heimaskjá“). Nú er „Claude tal“ app á heimaskjánum.
-3. Opnaðu appið → settu lyklana inn í ⚙︎ → Vista.
+3. Opnaðu appið → settu Anthropic lykilinn og Microsoft lykil + svæði inn í ⚙︎ → Vista.
 4. Haltu inni appelsínugula hnappnum, talaðu íslensku og slepptu. Stutt ýting = hlustar þar til þú ýtir aftur.
 5. Fyrst spyr síminn um leyfi fyrir hljóðnema: veldu Leyfa.
 
