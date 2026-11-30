@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Claude tal</title>
+<meta name="theme-color" content="#0c1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Claude tal">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0c1018; --panel:#151b26; --line:#242d3b; --fg:#e8edf3; --muted:#8b97a8;
+  --warm:#e88c5a; --rec:#ff5d5d; --ok:#6fcf97;
+  --font: -apple-system, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg);color:var(--fg);font-family:var(--font);font-size:17px;
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0)) env(safe-area-inset-bottom,0) max(16px,env(safe-area-inset-left,0));
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:10px;padding:12px 0 8px}
+header h1{flex:1;margin:0;font-size:1.05rem;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{background:none;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:.9rem;color:var(--muted)}
+.icon:active{background:var(--panel)}
+#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:8px 0 12px;-webkit-user-select:text;user-select:text}
+.msg{line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-width:88%;padding:10px 14px;border-radius:16px}
+.me{align-self:flex-end;background:var(--panel);border:1px solid var(--line)}
+.ai{align-self:flex-start;padding-left:2px}
+.ai.speaking{color:#fff}
+.err{align-self:center;color:var(--rec);font-size:.9rem;text-align:center;max-width:90%}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:22rem;line-height:1.5}
+.dock{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 18px}
+#status{color:var(--muted);font-size:.9rem;min-height:1.3em;text-align:center}
+#talk{
+  width:108px;height:108px;border-radius:50%;border:0;background:var(--warm);
+  display:grid;place-items:center;touch-action:none;
+  box-shadow:0 0 0 8px color-mix(in srgb,var(--warm) 18%,transparent);
+  transition:transform .12s, background .2s, box-shadow .2s;
+}
+#talk svg{width:44px;height:44px;fill:var(--bg)}
+#talk.rec{background:var(--rec);transform:scale(1.08);box-shadow:0 0 0 14px color-mix(in srgb,var(--rec) 22%,transparent)}
+#talk.busy{background:var(--muted)}
+#talk.speak{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 16px color-mix(in srgb,var(--warm) 10%,transparent)}}
+#typeRow{display:flex;gap:8px;width:100%}
+#typeRow input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;-webkit-user-select:text;user-select:text}
+#typeRow button{border:0;border-radius:12px;background:var(--panel);border:1px solid var(--line);padding:0 14px}
+
+/* Drawer + settings */
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;flex-direction:column;overflow-y:auto;
+  padding:calc(env(safe-area-inset-top,0) + 12px) max(16px,env(safe-area-inset-right,0)) calc(env(safe-area-inset-bottom,0) + 24px) max(16px,env(safe-area-inset-left,0));-webkit-user-select:text;user-select:text}
+.sheet h2{margin:4px 0 14px;font-size:1.2rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chat{display:flex;align-items:center;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.chat.cur{border-color:var(--warm)}
+.chat span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat small{color:var(--muted)}
+.del{background:none;border:0;color:var(--muted);padding:4px 8px}
+.primary{background:var(--warm);color:var(--bg);border:0;border-radius:12px;padding:12px 16px;font-weight:600}
+label{display:block;font-size:.9rem;color:var(--muted);margin:14px 0 6px}
+.sheet input[type=text],.sheet input[type=password],.sheet select,.sheet textarea{width:100%;font:inherit;font-size:16px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sheet textarea{min-height:90px;resize:vertical}
+.help{font-size:.85rem;color:var(--muted);line-height:1.45;margin-top:6px}
+.help a{color:var(--warm)}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:4px 14px 14px;margin:16px 0 0}
+legend{padding:0 6px;color:var(--fg);font-weight:600}
+</style>
+</head>
+<body>
+
+<header>
+  <button class="icon" id="openChats" aria-label="Spjöll">☰</button>
+  <h1 id="title">Claude tal</h1>
+  <button class="icon" id="newChat">Nýtt</button>
+  <button class="icon" id="openSettings" aria-label="Stillingar">⚙︎</button>
+</header>
+
+<div id="log"></div>
+
+<div class="dock">
+  <div id="status">Haltu inni og talaðu</div>
+  <button id="talk" aria-label="Haltu inni til að tala">
+    <svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.91V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.59a6 6 0 0 0 5-5.91Z"/></svg>
+  </button>
+  <form id="typeRow" hidden>
+    <input id="typed" type="text" autocomplete="off" placeholder="Skrifaðu…">
+    <button type="submit">Senda</button>
+  </form>
+</div>
+
+<!-- Chats -->
+<div class="sheet" id="chatsSheet" hidden>
+  <div class="row"><h2>Spjöll</h2><button class="icon" data-close>Loka</button></div>
+  <button class="primary" id="newChat2" style="margin-bottom:14px">+ Nýtt spjall</button>
+  <div id="chatList"></div>
+</div>
+
+<!-- Settings -->
+<div class="sheet" id="settingsSheet" hidden>
+  <div class="row"><h2>Stillingar</h2><button class="icon" data-close>Loka</button></div>
+
+  <fieldset>
+    <legend>1. Claude (heilinn)</legend>
+    <label for="kAnthropic">Anthropic API lykill</label>
+    <input id="kAnthropic" type="password" placeholder="sk-ant-..." autocomplete="off">
+    <p class="help">Búðu til á <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> › API Keys.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. OpenAI (eyrun og röddin)</legend>
+    <label for="kOpenai">OpenAI API lykill</label>
+    <input id="kOpenai" type="password" placeholder="sk-..." autocomplete="off">
+    <p class="help">Búðu til á <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a> › API keys. Notað til að skilja íslenskt tal og, ef ekki er sett upp Microsoft rödd hér fyrir neðan, til að lesa svörin.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Betri íslensk rödd (valfrjálst)</legend>
+    <label for="kAzure">Microsoft Azure Speech lykill</label>
+    <input id="kAzure" type="password" placeholder="Má vera tómt" autocomplete="off">
+    <label for="azRegion">Svæði (region)</label>
+    <input id="azRegion" type="text" placeholder="t.d. northeurope" autocomplete="off">
+    <label for="azVoice">Rödd</label>
+    <select id="azVoice"><option value="is-IS-GunnarNeural">Gunnar (karl)</option><option value="is-IS-GudrunNeural">Guðrún (kona)</option></select>
+    <p class="help">Án þessa notar appið rödd frá OpenAI, sem talar íslensku með smá hreim.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Persónuleiki</legend>
+    <label for="persona">Hvernig á Claude að vera? (gildir fyrir ný spjöll)</label>
+    <textarea id="persona"></textarea>
+    <label for="speed">Talhraði</label>
+    <select id="speed"><option value="0.9">Hægari</option><option value="1" selected>Venjulegur</option><option value="1.15">Hraðari</option></select>
+    <label><input type="checkbox" id="showType"> Sýna líka textareit til að skrifa</label>
+  </fieldset>
+
+  <p class="help">Lyklarnir eru aðeins geymdir í þessum síma og fara beint til Anthropic, OpenAI og Microsoft.</p>
+  <button class="primary" id="saveSettings" style="margin-top:12px">Vista</button>
+</div>
+
+<audio id="player" playsinline></audio>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const MODEL = "claude-opus-5-5";
+const DEFAULT_PERSONA = "Þú ert Claude, hlýr, klár og stuttorður samtalsfélagi sem hjálpar mér að hugstorma og þróa hugmyndir. Byggðu á hugmyndum mínum, bentu á nýjan vinkil eða áhættu, og endaðu oft á einni góðri spurningu sem ýtir hugmyndinni áfram.";
+const VOICE_RULES = "\n\nMikilvægt: Ég tala við þig með rödd og heyri svörin þín lesin upphátt. Svaraðu ALLTAF á íslensku, á eðlilegu talmáli. Hafðu svörin stutt, oftast 2 til 5 setningar, nema ég biðji um meira. Engin markdown, engir punktalistar, fyrirsagnir, emoji eða vefslóðir. Skrifaðu tölur og skammstafanir þannig að auðvelt sé að lesa þær upphátt. Ef talgreiningin hefur greinilega misskilið eitthvað, giskaðu skynsamlega eða spurðu stutt.";
+
+// ---------- storage ----------
+const S = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch{ return false; } }
+};
+let cfg = Object.assign({ anthropic:"", openai:"", azure:"", region:"", azVoice:"is-IS-GunnarNeural", persona:DEFAULT_PERSONA, speed:"1", showType:false }, S.get("ct.cfg", {}));
+let chats = S.get("ct.chats", []);          // [{id,title,system,api:[], view:[{r,t}], at}]
+let curId = S.get("ct.cur", null);
+
+function saveChats(){
+  if (!S.set("ct.chats", chats)) {
+    // storage full: drop the oldest chats (not the current one) until it fits
+    while (chats.length > 1 && !S.set("ct.chats", chats)) {
+      const i = chats.findIndex(c => c.id !== curId); if (i < 0) break; chats.splice(i,1);
+    }
+  }
+  S.set("ct.cur", curId);
+}
+function cur(){ return chats.find(c => c.id === curId); }
+function newChat(){
+  const c = { id: Date.now().toString(36), title: "Nýtt spjall", system: (cfg.persona || DEFAULT_PERSONA) + VOICE_RULES, api: [], view: [], at: Date.now() };
+  chats.unshift(c); curId = c.id; saveChats(); render();
+}
+
+// ---------- UI ----------
+const log = $("log"), statusEl = $("status"), talk = $("talk"), player = $("player");
+function setStatus(t){ statusEl.textContent = t; }
+function bubble(cls, text){
+  log.querySelector(".empty")?.remove();
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+function render(){
+  const c = cur();
+  log.textContent = "";
+  $("title").textContent = c && c.view.length ? c.title : "Claude tal";
+  if (!c || !c.view.length) {
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = needKeys() ? "Byrjaðu á að setja inn API lyklana í ⚙︎ Stillingum." : "Haltu inni hnappnum, talaðu íslensku og slepptu. Claude svarar upphátt.";
+    log.appendChild(e);
+  } else for (const m of c.view) bubble(m.r === "u" ? "me" : (m.r === "e" ? "err" : "ai"), m.t);
+  $("typeRow").hidden = !cfg.showType;
+}
+function needKeys(){ return !cfg.anthropic || !cfg.openai; }
+
+// ---------- audio unlock (iOS needs a user gesture once) ----------
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let unlocked = false;
+function unlockAudio(){
+  if (unlocked) return; unlocked = true;
+  try { player.src = SILENT; const p = player.play(); p && p.catch(()=>{}); } catch {}
+}
+
+// ---------- recording ----------
+let stream = null, rec = null, chunks = [], recStart = 0, toggleMode = false, state = "idle"; // idle|rec|busy|speak
+async function getStream(){
+  if (stream && stream.getTracks().some(t => t.readyState === "live")) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return stream;
+}
+function pickMime(){
+  for (const m of ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/aac"]) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return "";
+}
+function setState(s){
+  state = s;
+  talk.className = s === "rec" ? "rec" : s === "busy" ? "busy" : s === "speak" ? "speak" : "";
+  setStatus({ idle: "Haltu inni og talaðu", rec: toggleMode ? "Hlusta… ýttu aftur til að senda" : "Hlusta… slepptu til að senda", busy: "Hugsa…", speak: "Tala… ýttu til að grípa fram í" }[s]);
+}
+async function startRec(){
+  if (needKeys()) { openSheet("settingsSheet"); return; }
+  stopSpeaking();
+  abortCtl?.abort();
+  try {
+    const st = await getStream();
+    const mime = pickMime();
+    rec = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
+    chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start();
+    recStart = Date.now();
+    setState("rec");
+    if (navigator.vibrate) navigator.vibrate(20);
+  } catch (e) {
+    setState("idle");
+    bubble("err", "Fékk ekki aðgang að hljóðnemanum. Leyfðu hljóðnema fyrir þessa síðu í stillingum símans (Safari › Microphone) og reyndu aftur.");
+  }
+}
+function stopRec(){
+  return new Promise(res => {
+    if (!rec || rec.state === "inactive") return res(null);
+    rec.onstop = () => res(new Blob(chunks, { type: rec.mimeType || "audio/mp4" }));
+    rec.stop();
+  });
+}
+
+// press-and-hold, or quick tap to toggle
+let pressing = false;
+talk.addEventListener("pointerdown", async e => {
+  e.preventDefault(); unlockAudio();
+  if (state === "rec" && toggleMode) { toggleMode = false; return finish(); }
+  if (state === "speak") { stopSpeaking(); }
+  if (state === "busy") { abortCtl?.abort(); }
+  pressing = true; toggleMode = false;
+  await startRec();
+});
+const release = e => {
+  if (!pressing) return; pressing = false;
+  if (state !== "rec") return;
+  if (Date.now() - recStart < 400) { toggleMode = true; setState("rec"); return; } // short tap: keep listening
+  finish();
+};
+talk.addEventListener("pointerup", release);
+talk.addEventListener("pointercancel", release);
+talk.addEventListener("contextmenu", e => e.preventDefault());
+
+async function finish(){
+  const dur = Date.now() - recStart;
+  const blob = await stopRec();
+  if (!blob || dur < 500 || blob.size < 1500) { setState("idle"); setStatus("Of stutt. Haltu inni meðan þú talar."); return; }
+  setState("busy"); setStatus("Hlusta á upptökuna…");
+  let text = "";
+  try { text = await transcribe(blob); }
+  catch (e) { setState("idle"); return showError("Talgreining mistókst: " + e.message); }
+  if (!text.trim()) { setState("idle"); setStatus("Heyrði ekkert. Reyndu aftur."); return; }
+  send(text.trim());
+}
+
+// ---------- speech to text (OpenAI) ----------
+async function transcribe(blob){
+  const ext = (blob.type.includes("webm") ? "webm" : blob.type.includes("aac") ? "aac" : "mp4");
+  const fd = new FormData();
+  fd.append("file", blob, "tal." + ext);
+  fd.append("model", "gpt-4o-transcribe");
+  fd.append("language", "is");
+  fd.append("prompt", "Samtal á íslensku um hugmyndir.");
+  const r = await fetch("https://api.openai.com/v1/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + cfg.openai }, body: fd });
+  if (!r.ok) throw new Error(await errText(r));
+  return (await r.json()).text || "";
+}
+
+// ---------- Claude ----------
+let abortCtl = null;
+async function callClaude(c, useFallbacks = true){
+  const body = {
+    model: MODEL, max_tokens: 4000, system: c.system, messages: c.api,
+    output_config: { effort: "low" },
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }]
+  };
+  const headers = { "content-type": "application/json", "x-api-key": cfg.anthropic, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+  if (useFallbacks) { body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body), signal: abortCtl.signal });
+  if (!r.ok) {
+    const t = await errText(r);
+    if (useFallbacks && r.status === 400 && /fallback/i.test(t)) return callClaude(c, false);
+    throw new Error(t);
+  }
+  return r.json();
+}
+async function send(text){
+  let c = cur(); if (!c) { newChat(); c = cur(); }
+  if (!c.view.length) { c.title = text.slice(0, 40); $("title").textContent = c.title; }
+  c.view.push({ r: "u", t: text }); bubble("me", text);
+  c.api.push({ role: "user", content: text });
+  c.at = Date.now(); saveChats();
+  setState("busy");
+  abortCtl = new AbortController();
+  const startLen = c.api.length;
+  try {
+    let reply = "", res, guard = 0;
+    do {
+      res = await callClaude(c);
+      const last = c.api[c.api.length - 1];
+      // keep the whole turn unchanged; a resumed (pause_turn) turn continues the same assistant message
+      if (last.role === "assistant") last.content = last.content.concat(res.content);
+      else c.api.push({ role: "assistant", content: res.content });
+      reply += res.content.filter(b => b.type === "text").map(b => b.text).join("");
+    } while (res.stop_reason === "pause_turn" && ++guard < 4);
+    if (res.stop_reason === "refusal") reply = reply || "Því miður get ég ekki svarað þessu.";
+    reply = reply.replace(/\s+\n/g, "\n").trim() || "…";
+    c.view.push({ r: "a", t: reply }); saveChats();
+    const b = bubble("ai", reply);
+    await speak(reply, b);
+  } catch (e) {
+    c.api.length = startLen - 1; c.view.pop(); saveChats(); render();   // undo the failed turn so the chat stays valid
+    if (e.name !== "AbortError") showError("Claude svaraði ekki: " + e.message);
+  }
+  if (state === "busy" || state === "speak") setState("idle");
+}
+
+// ---------- text to speech ----------
+let speakToken = 0;
+function stopSpeaking(){ speakToken++; try { player.pause(); } catch {} if (state === "speak") setState("idle"); }
+function forSpeech(s){ return s.replace(/[*_#`>|]/g, "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim(); }
+async function speak(text, el){
+  const my = ++speakToken;
+  const t = forSpeech(text); if (!t) return;
+  setState("busy"); setStatus("Undirbý rödd…");
+  let blob;
+  try {
+    if (cfg.azure && cfg.region) {
+      try { blob = await azureTTS(t); } catch (e) { console.warn("Azure", e); }
+    }
+    if (!blob) blob = await openaiTTS(t);
+  } catch (e) { setState("idle"); showError("Röddin virkaði ekki: " + e.message); return; }
+  if (my !== speakToken) return;
+  const url = URL.createObjectURL(blob);
+  player.src = url;
+  player.playbackRate = cfg.azure ? 1 : 1; // speed handled server side
+  setState("speak"); el?.classList.add("speaking");
+  await new Promise(res => {
+    player.onended = player.onerror = player.onpause = () => res();
+    const p = player.play(); p && p.catch(() => { setStatus("Ýttu á hnappinn til að heyra"); res(); });
+  });
+  el?.classList.remove("speaking");
+  URL.revokeObjectURL(url);
+  if (my === speakToken && state === "speak") setState("idle");
+}
+async function openaiTTS(t){
+  const r = await fetch("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + cfg.openai, "content-type": "application/json" },
+    body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: "ash", input: t.slice(0, 4000), response_format: "mp3", speed: Number(cfg.speed) || 1,
+      instructions: "Talaðu íslensku með réttum íslenskum framburði. Rólegur, hlýr og eðlilegur talandi." })
+  });
+  if (!r.ok) throw new Error(await errText(r));
+  return r.blob();
+}
+async function azureTTS(t){
+  const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const rate = Math.round(((Number(cfg.speed) || 1) - 1) * 100) + "%";
+  const ssml = `<speak version="1.0" xml:lang="is-IS" xmlns="http://www.w3.org/2001/10/synthesis"><voice name="${cfg.azVoice}"><prosody rate="${rate}">${esc(t)}</prosody></voice></speak>`;
+  const r = await fetch(`https://${encodeURIComponent(cfg.region.trim())}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: "POST",
+    headers: { "Ocp-Apim-Subscription-Key": cfg.azure, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
+    body: ssml
+  });
+  if (!r.ok) throw new Error("Azure " + r.status);
+  return r.blob();
+}
+
+// ---------- helpers ----------
+async function errText(r){
+  let t = ""; try { const j = await r.json(); t = j.error?.message || JSON.stringify(j); } catch { t = r.statusText; }
+  if (r.status === 401) return "lykillinn virðist rangur (401). Athugaðu hann í Stillingum.";
+  if (r.status === 429) return "of margar beiðnir eða inneign búin (429). " + t;
+  return r.status + " " + t;
+}
+function showError(t){ setState("idle"); bubble("err", t); }
+
+// typing
+$("typeRow").addEventListener("submit", e => { e.preventDefault(); const v = $("typed").value.trim(); if (!v) return; $("typed").value = ""; unlockAudio(); if (needKeys()) return openSheet("settingsSheet"); stopSpeaking(); send(v); });
+
+// ---------- sheets ----------
+function openSheet(id){
+  if (id === "chatsSheet") drawChats();
+  if (id === "settingsSheet") fillSettings();
+  $(id).hidden = false;
+}
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => b.closest(".sheet").hidden = true));
+$("openChats").onclick = () => openSheet("chatsSheet");
+$("openSettings").onclick = () => openSheet("settingsSheet");
+$("newChat").onclick = () => { stopSpeaking(); newChat(); };
+$("newChat2").onclick = () => { stopSpeaking(); newChat(); $("chatsSheet").hidden = true; };
+function drawChats(){
+  const list = $("chatList"); list.textContent = "";
+  const used = chats.filter(c => c.view.length);
+  if (!used.length) { const p = document.createElement("p"); p.className = "help"; p.textContent = "Engin spjöll enn."; list.appendChild(p); return; }
+  for (const c of used) {
+    const row = document.createElement("div"); row.className = "chat" + (c.id === curId ? " cur" : "");
+    const s = document.createElement("span"); s.textContent = c.title;
+    const sm = document.createElement("small"); sm.textContent = new Date(c.at).toLocaleDateString("is-IS", { day: "numeric", month: "short" });
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "✕"; del.setAttribute("aria-label", "Eyða");
+    let armed = false;
+    del.onclick = ev => { ev.stopPropagation(); if (!armed) { armed = true; del.textContent = "Eyða?"; return; }
+      chats = chats.filter(x => x.id !== c.id); if (curId === c.id) curId = chats[0]?.id || null; saveChats(); render(); drawChats(); };
+    row.append(s, sm, del);
+    row.onclick = () => { stopSpeaking(); curId = c.id; saveChats(); render(); $("chatsSheet").hidden = true; };
+    list.appendChild(row);
+  }
+}
+function fillSettings(){
+  $("kAnthropic").value = cfg.anthropic; $("kOpenai").value = cfg.openai; $("kAzure").value = cfg.azure;
+  $("azRegion").value = cfg.region; $("azVoice").value = cfg.azVoice; $("persona").value = cfg.persona;
+  $("speed").value = cfg.speed; $("showType").checked = !!cfg.showType;
+}
+$("saveSettings").onclick = () => {
+  cfg = { anthropic: $("kAnthropic").value.trim(), openai: $("kOpenai").value.trim(), azure: $("kAzure").value.trim(),
+          region: $("azRegion").value.trim(), azVoice: $("azVoice").value, persona: $("persona").value.trim() || DEFAULT_PERSONA,
+          speed: $("speed").value, showType: $("showType").checked };
+  S.set("ct.cfg", cfg); $("settingsSheet").hidden = true; render();
+};
+
+// ---------- boot ----------
+if (!cur()) { const blank = chats.find(c => !c.view.length); if (blank) curId = blank.id; else newChat(); }
+render(); setState("idle");
+if (needKeys()) openSheet("settingsSheet");
+})();
+</script>
+</body>
+</html>

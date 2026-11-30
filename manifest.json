@@ -1,0 +1,13 @@
+{
+  "name": "Claude tal",
+  "short_name": "Claude tal",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c1018",
+  "theme_color": "#0c1018",
+  "lang": "is",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
